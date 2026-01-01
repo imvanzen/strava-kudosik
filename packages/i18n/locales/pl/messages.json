@@ -1,0 +1,45 @@
+{
+  "extensionDescription": {
+    "description": "Extension description",
+    "message": "Strava Kudos Injector"
+  },
+  "extensionName": {
+    "description": "Extension name",
+    "message": "Strava Kudosik"
+  },
+  "toggleTheme": {
+    "message": "Przełącz motyw"
+  },
+  "injectButton": {
+    "message": "Kliknij, aby wstrzyknąć skrypty treści"
+  },
+  "greeting": {
+    "description": "Greeting message",
+    "message": "Cześć, mam na imię $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "Jan Kowalski"
+      }
+    }
+  },
+  "hello": {
+    "description": "Placeholder example",
+    "message": "Cześć $1"
+  },
+  "displayErrorInfo": {
+    "message": "Wystąpił błąd"
+  },
+  "displayErrorDescription": {
+    "message": "Przepraszam, coś poszło nie tak podczas ładowania strony."
+  },
+  "displayErrorDetailsInfo": {
+    "message": "Szczegóły błędu:"
+  },
+  "displayErrorUnknownErrorInfo": {
+    "message": "Nieznany błąd"
+  },
+  "displayErrorReset": {
+    "message": "Uruchom ponownie"
+  }
+}

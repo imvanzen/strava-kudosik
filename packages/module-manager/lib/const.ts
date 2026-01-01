@@ -7,7 +7,6 @@ export const DEFAULT_CHOICES = [
   { name: 'Content Script UI (Render Custom React Component on Web Page)', value: 'content-ui' },
   { name: 'Content Script Runtime (Inject JS on Specific Actions like Popup Click)', value: 'content-runtime' },
   { name: 'Background Script', value: 'background' },
-  { name: 'New Tab Override', value: 'new-tab' },
   { name: 'Popup (On Extension Icon Click)', value: 'popup' },
   { name: 'DevTools (Include DevTools Panel)', value: 'devtools' },
   { name: 'Side Panel', value: 'side-panel' },
@@ -21,7 +20,7 @@ export const HELP_EXAMPLES = [
   ['-d content-ui content-runtime', 'Delete content-ui and content-runtime'],
   ['--de content devtools', 'Delete everything exclude content and devtools'],
   ['-r options side-panel', 'Recover options and side-panel'],
-  ['--re popup new-tab', 'Recover everything exclude popup and new-tab'],
+  ['--re popup', 'Recover everything exclude popup'],
 ] as const;
 
 export const CLI_OPTIONS = [
@@ -43,24 +42,8 @@ export const MODULE_CONFIG = {
   content: {
     content_scripts: [
       {
-        matches: ['http://*/*', 'https://*/*', '<all_urls>'],
-        js: ['content/all.iife.js'],
-      },
-      {
-        matches: ['https://example.com/*'],
-        js: ['content/example.iife.js'],
-      },
-    ],
-  },
-  'content-ui': {
-    content_scripts: [
-      {
-        matches: ['http://*/*', 'https://*/*', '<all_urls>'],
-        js: ['content-ui/all.iife.js'],
-      },
-      {
-        matches: ['https://example.com/*'],
-        js: ['content-ui/example.iife.js'],
+        matches: ['https://www.strava.com/*'],
+        js: ['content/strava.iife.js'],
       },
     ],
   },
@@ -68,11 +51,6 @@ export const MODULE_CONFIG = {
     background: {
       service_worker: 'background.js',
       type: 'module',
-    },
-  },
-  'new-tab': {
-    chrome_url_overrides: {
-      newtab: 'new-tab/index.html',
     },
   },
   popup: {
