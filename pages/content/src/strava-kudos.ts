@@ -1,6 +1,12 @@
 export const initStravaKudos = () => {
   console.log('[Strava Kudos] Content script loaded');
 
+  // Only show buttons on the dashboard page
+  if (!window.location.href.includes('/dashboard')) {
+    console.log('[Strava Kudos] Not on dashboard page, skipping UI');
+    return;
+  }
+
   // Get the current athlete's name from the dashboard
   const athleteNameElement = document.querySelector('[data-testid="dashboard-athlete-name"]');
   const athleteName = athleteNameElement ? athleteNameElement.textContent?.trim() : '';
@@ -43,7 +49,7 @@ export const initStravaKudos = () => {
     //    element containing the excluded text.
     let filteredEntries = feedEntries.filter(entry => {
       const ownersNameEl = entry.querySelector('[data-testid="owners-name"]');
-      return ownersNameEl && ownersNameEl.textContent?.includes(excludedText);
+      return !(ownersNameEl && ownersNameEl.textContent?.includes(excludedText));
     });
     console.log('[Strava Kudos] Filtered to other entries:', filteredEntries.length);
 

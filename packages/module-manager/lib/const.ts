@@ -42,7 +42,7 @@ export const MODULE_CONFIG = {
   content: {
     content_scripts: [
       {
-        matches: ['https://www.strava.com/*'],
+        matches: ['https://www.strava.com/dashboard*'],
         js: ['content/strava.iife.js'],
       },
     ],

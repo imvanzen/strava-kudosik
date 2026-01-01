@@ -59,6 +59,7 @@ const Popup = () => {
   return (
     <div className={cn('App', isLight ? 'bg-slate-50' : 'bg-gray-800')}>
       <header className={cn('App-header', isLight ? 'text-gray-900' : 'text-gray-100')}>
+        <img src={chrome.runtime.getURL('popup/kudos.svg')} className="App-logo" alt="logo" />
         <h2 className={cn('mb-4 text-xl font-bold', isLight ? 'text-gray-900' : 'text-gray-100')}>Strava Kudosik</h2>
 
         <div className="flex w-full flex-col gap-3">
