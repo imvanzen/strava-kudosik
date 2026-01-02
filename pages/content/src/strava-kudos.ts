@@ -45,13 +45,13 @@ export const initStravaKudos = () => {
     const feedEntries = Array.from(document.querySelectorAll('[id^="feed-entry-"]'));
     console.log('[Strava Kudos] Found feed entries:', feedEntries.length);
 
-    // 2) Exclude feed entries that have a [data-testid="owners-name"]
-    //    element containing the excluded text.
+    // 2) Filter feed entries that have a [data-testid="owners-name"]
+    //    element containing the excluded athlete name.
     let filteredEntries = feedEntries.filter(entry => {
       const ownersNameEl = entry.querySelector('[data-testid="owners-name"]');
-      return !(ownersNameEl && ownersNameEl.textContent?.includes(excludedText));
+      return ownersNameEl && ownersNameEl.textContent?.includes(excludedText);
     });
-    console.log('[Strava Kudos] Filtered to other entries:', filteredEntries.length);
+    console.log('[Strava Kudos] Filtered to entries without excluded athlete:', filteredEntries.length);
 
     // 3) If skipNew is enabled, filter out entries with kudos count < 2
     if (skipNew) {
