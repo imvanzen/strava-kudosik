@@ -1,0 +1,208 @@
+---
+description: React 19 + TypeScript patterns, hooks, component design, and best practices for frontend applications
+globs:
+  - "apps/dashboard/**/*.ts"
+  - "apps/dashboard/**/*.tsx"
+  - "apps/checkout/**/*.ts"
+  - "apps/checkout/**/*.tsx"
+  - "packages/ui/**/*.ts"
+  - "packages/ui/**/*.tsx"
+alwaysApply: false
+---
+
+# React 19 + TypeScript Best Practices
+
+**Official Docs**: [React Documentation](https://react.dev/)
+
+## Core Principles
+
+- **Functional components only** - no class components
+- **TypeScript strict mode** - explicit types, no `any`
+- **Hooks at top level** - never conditionally call hooks
+- **Small components** - under 150 lines
+- **Composition over inheritance**
+- **Immutable state updates** - use spread operators, never mutate
+
+## Component Structure
+
+```typescript
+interface UserCardProps {
+  userId: string;
+  onEdit?: (id: string) => void;
+  className?: string;
+}
+
+export const UserCard: FC<UserCardProps> = ({ userId, onEdit, className }) => {
+  const [user, setUser] = useState<User | null>(null);
+
+  // Hook logic...
+
+  return <div className={cn('rounded-lg border p-4', className)}>...</div>;
+};
+```
+
+**File Naming**: PascalCase for components (`UserProfile.tsx`), camelCase for hooks/utils  
+**Exports**: Named exports for components, types exported separately
+
+## TypeScript Patterns
+
+### Props Types
+
+```typescript
+// Basic props
+interface ButtonProps {
+  variant: 'primary' | 'secondary';
+  onClick: () => void;
+  children: React.ReactNode;
+}
+
+// Extending HTML attributes
+interface CustomInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  label: string;
+  error?: string;
+}
+
+// Generic props
+interface ListProps<T> {
+  items: T[];
+  renderItem: (item: T) => React.ReactNode;
+}
+```
+
+### Utility Types
+
+Use `Pick`, `Omit`, `Partial`, `Required`, `Record` for type transformations  
+**Reference**: [TypeScript Utility Types](https://www.typescriptlang.org/docs/handbook/utility-types.html)
+
+## Essential Hooks
+
+**useState**: Immutable updates with spread `setUser({ ...prev, name: 'New' })`  
+**useEffect**: Cleanup with return function, dependencies array  
+**useCallback**: Memoize callbacks passed to child components  
+**useMemo**: Memoize expensive computations  
+**useRef**: DOM refs or mutable values that don't trigger re-renders  
+**useContext**: Access context, throw if used outside provider
+
+**Reference**: [React Hooks](https://react.dev/reference/react/hooks)
+
+## Custom Hooks
+
+Extract logic into reusable hooks with `use` prefix:
+
+```typescript
+function useDebounce<T>(value: T, delay: number): T {
+  const [debouncedValue, setDebouncedValue] = useState<T>(value);
+  
+  useEffect(() => {
+    const handler = setTimeout(() => setDebouncedValue(value), delay);
+    return () => clearTimeout(handler);
+  }, [value, delay]);
+  
+  return debouncedValue;
+}
+```
+
+## Component Patterns
+
+### Compound Components
+
+Use Context to share state between parent and children:
+
+```typescript
+const TabsContext = createContext<{ active: string; setActive: (v: string) => void }>(undefined!);
+
+export const Tabs: FC<{ children: ReactNode; defaultTab: string }> = ({ children, defaultTab }) => {
+  const [active, setActive] = useState(defaultTab);
+  return <TabsContext.Provider value={{ active, setActive }}>{children}</TabsContext.Provider>;
+};
+
+export const Tab: FC<{ value: string; children: ReactNode }> = ({ value, children }) => {
+  const { active, setActive } = useContext(TabsContext);
+  return <button onClick={() => setActive(value)}>{children}</button>;
+};
+```
+
+### Class Variance Authority (CVA)
+
+For component variants, use CVA pattern:
+
+```typescript
+import { cva } from 'class-variance-authority';
+
+const buttonVariants = cva('base-class', {
+  variants: {
+    variant: { primary: 'bg-primary', secondary: 'bg-gray-200' },
+    size: { sm: 'px-3 py-1.5', lg: 'px-6 py-3' }
+  },
+  defaultVariants: { variant: 'primary', size: 'md' }
+});
+```
+
+## Performance Optimization
+
+- `React.memo`: Prevent re-renders when props unchanged
+- `lazy` + `Suspense`: Code-split heavy components
+- Virtualization: For long lists (e.g., `@tanstack/react-virtual`)
+
+Only optimize when needed - premature optimization adds complexity.
+
+**Reference**: [React Performance](https://react.dev/learn/render-and-commit)
+
+## Error Boundaries
+
+Class component required for error boundaries:
+
+```typescript
+class ErrorBoundary extends Component<Props, State> {
+  static getDerivedStateFromError(error: Error): State {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error('Error:', error, errorInfo);
+  }
+
+  render() {
+    return this.state.hasError ? <FallbackUI /> : this.props.children;
+  }
+}
+```
+
+Or use `react-error-boundary` package for functional approach.
+
+## Testing
+
+```typescript
+import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+describe('Button', () => {
+  it('calls onClick when clicked', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    
+    render(<Button onClick={onClick}>Click</Button>);
+    await user.click(screen.getByText('Click'));
+    
+    expect(onClick).toHaveBeenCalled();
+  });
+});
+```
+
+**Queries**: Prefer `getByRole`, `getByLabelText` over `getByTestId`  
+**Reference**: [Testing Library](https://testing-library.com/docs/react-testing-library/intro/)
+
+## Best Practices
+
+- ✅ Functional components with TypeScript interfaces
+- ✅ Extract complex logic into custom hooks
+- ✅ Keep components under 150 lines
+- ✅ Use composition (children props, render props)
+- ✅ Memoize expensive computations/callbacks
+- ✅ Handle cleanup in useEffect returns
+- ✅ Use Error Boundaries for error handling
+- ✅ Implement loading and error states
+- ✅ Follow consistent naming (PascalCase components, camelCase hooks)
+- ❌ Never call hooks conditionally
+- ❌ Never mutate state directly
+- ❌ Avoid inline object/function creation in JSX (causes re-renders)

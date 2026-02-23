@@ -1,0 +1,271 @@
+---
+description: Content scripts patterns for Chrome extensions - DOM interaction, injection, and page manipulation
+globs:
+  - "pages/content/**/*.ts"
+  - "pages/content/**/*.tsx"
+  - "pages/content-ui/**/*.ts"
+  - "pages/content-ui/**/*.tsx"
+  - "pages/content-runtime/**/*.ts"
+  - "pages/content-runtime/**/*.tsx"
+alwaysApply: false
+---
+
+# Chrome Extension Content Scripts
+
+**Official Docs**: [Chrome Content Scripts](https://developer.chrome.com/docs/extensions/mv3/content_scripts/)
+
+## What Are Content Scripts?
+
+Content scripts are JavaScript files that run in the context of web pages. They can:
+- ✅ Read and modify the DOM
+- ✅ Listen to page events
+- ✅ Inject UI elements
+- ✅ Send messages to background/popup
+- ❌ **Cannot** directly access Chrome extension APIs (use messaging)
+- ❌ **Cannot** access page JavaScript variables (use `window.postMessage`)
+
+## Content Script Types in This Project
+
+### 1. Static Content Scripts (`pages/content/`)
+
+Defined in manifest, automatically injected:
+
+```typescript
+// manifest.ts
+content_scripts: [
+  {
+    matches: ['https://www.strava.com/dashboard*'],
+    js: ['content/strava.iife.js'],
+  },
+]
+```
+
+**Main script**: `pages/content/src/strava-kudos.ts`
+
+### 2. Content UI Scripts (`pages/content-ui/`)
+
+React components rendered into pages using Shadow DOM:
+
+```typescript
+import { createRoot } from 'react-dom/client';
+
+const root = document.createElement('div');
+root.id = 'extension-root';
+document.body.appendChild(root);
+
+createRoot(root).render(<App />);
+```
+
+Uses Shadow DOM to prevent CSS conflicts with host page.
+
+### 3. Content Runtime Scripts (`pages/content-runtime/`)
+
+Dynamically injected via `chrome.scripting.executeScript()`:
+
+```typescript
+// From background or popup
+chrome.scripting.executeScript({
+  target: { tabId: tab.id },
+  files: ['content-runtime/index.js'],
+});
+```
+
+## Content Script Patterns
+
+### DOM Observation
+
+```typescript
+// Wait for element to appear
+function waitForElement(selector: string): Promise<Element> {
+  return new Promise((resolve) => {
+    const element = document.querySelector(selector);
+    if (element) {
+      resolve(element);
+      return;
+    }
+
+    const observer = new MutationObserver(() => {
+      const element = document.querySelector(selector);
+      if (element) {
+        observer.disconnect();
+        resolve(element);
+      }
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+  });
+}
+
+// Usage
+const button = await waitForElement('[data-testid="kudos_button"]');
+```
+
+### Auto-Clicking Buttons (Strava Kudos Example)
+
+```typescript
+export const initStravaKudos = () => {
+  console.log('[Strava Kudos] Content script loaded');
+
+  // Only run on dashboard
+  if (!window.location.href.includes('/dashboard')) {
+    return;
+  }
+
+  let intervalId: number | null = null;
+  let allButtons: HTMLButtonElement[] = [];
+  let currentIndex = 0;
+
+  const startClicking = (excludedAthlete: string) => {
+    // 1. Find feed entries
+    const feedEntries = Array.from(
+      document.querySelectorAll('[id^="feed-entry-"]')
+    );
+
+    // 2. Filter out current athlete's posts
+    const filteredEntries = feedEntries.filter((entry) => {
+      const ownersNameEl = entry.querySelector('[data-testid="owners-name"]');
+      return ownersNameEl && !ownersNameEl.textContent?.includes(excludedAthlete);
+    });
+
+    // 3. Get kudos buttons
+    allButtons = filteredEntries.flatMap((entry) =>
+      Array.from(entry.querySelectorAll('button[data-testid="kudos_button"]'))
+    );
+
+    // 4. Filter to un-kudosed buttons (SVG with fill="currentColor")
+    allButtons = allButtons.filter((btn) =>
+      btn.querySelector('svg[fill="currentColor"]')
+    );
+
+    currentIndex = 0;
+
+    // 5. Click buttons sequentially with delay
+    intervalId = window.setInterval(() => {
+      if (currentIndex >= allButtons.length) {
+        stopClicking();
+        return;
+      }
+
+      const button = allButtons[currentIndex];
+      
+      // Scroll into view
+      const feedEntry = button.closest('[id^="feed-entry-"]');
+      feedEntry?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      // Click
+      button.click();
+      currentIndex++;
+    }, 2000);
+  };
+
+  const stopClicking = () => {
+    if (intervalId) {
+      clearInterval(intervalId);
+      intervalId = null;
+    }
+  };
+
+  // Listen for messages
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.action === 'START_KUDOS') {
+      startClicking(athleteName);
+      sendResponse({ success: true });
+    } else if (message.action === 'STOP_KUDOS') {
+      stopClicking();
+      sendResponse({ success: true });
+    }
+    return true;
+  });
+};
+```
+
+### Injecting UI Elements
+
+```typescript
+const container = document.createElement('div');
+container.style.position = 'fixed';
+container.style.left = '20px';
+container.style.bottom = '20px';
+container.style.zIndex = '9999';
+
+const button = document.createElement('button');
+button.textContent = 'Start Kudos';
+button.onclick = () => startKudos();
+
+container.appendChild(button);
+document.body.appendChild(container);
+```
+
+### Accessing Page Context
+
+Content scripts run in "isolated world" - cannot access page variables:
+
+```typescript
+// ❌ Won't work
+console.log(window.pageVariable); // undefined
+
+// ✅ Use postMessage
+window.postMessage({ type: 'GET_DATA' }, '*');
+
+window.addEventListener('message', (event) => {
+  if (event.data.type === 'DATA_RESPONSE') {
+    console.log(event.data.value);
+  }
+});
+```
+
+### CSS Injection
+
+```typescript
+// Inject CSS
+const style = document.createElement('style');
+style.textContent = `
+  .extension-button {
+    background: #fc4c02;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 4px;
+  }
+`;
+document.head.appendChild(style);
+```
+
+Or reference external CSS in manifest:
+
+```typescript
+content_scripts: [
+  {
+    matches: ['https://www.strava.com/*'],
+    css: ['content.css'],
+  },
+]
+```
+
+## Execution Context
+
+Content scripts run in an "isolated world":
+- Share DOM with page
+- Have separate JavaScript environment
+- Cannot access page's JavaScript variables
+- Have access to limited Chrome APIs: `chrome.runtime`, `chrome.storage`
+
+## Best Practices
+
+- ✅ Check URL before running logic (`window.location.href.includes()`)
+- ✅ Use `data-testid` or stable selectors for querying elements
+- ✅ Add delays between actions to avoid rate limits
+- ✅ Use `scrollIntoView()` before clicking elements
+- ✅ Clean up intervals/observers when done
+- ✅ Log actions for debugging (`console.log('[Extension]', ...)`)
+- ✅ Handle missing elements gracefully (check for null)
+- ✅ Use messaging for communication with popup/background
+- ✅ Return `true` in message listener for async responses
+- ❌ Don't block the main thread with long-running operations
+- ❌ Don't inject large scripts (split into chunks)
+- ❌ Don't rely on element text (use data attributes)
+- ❌ Don't assume page structure is stable (check existence)
+
+**Reference**: [Chrome Content Scripts](https://developer.chrome.com/docs/extensions/mv3/content_scripts/)

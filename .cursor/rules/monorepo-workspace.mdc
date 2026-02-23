@@ -1,0 +1,301 @@
+---
+description: Monorepo patterns with pnpm workspaces and Turborepo for efficient multi-package development
+globs:
+  - "pnpm-workspace.yaml"
+  - "turbo.json"
+  - "package.json"
+  - "**/package.json"
+alwaysApply: false
+---
+
+# Monorepo Workspace Best Practices
+
+**Official Docs**: [pnpm Workspaces](https://pnpm.io/workspaces) | [Turborepo](https://turbo.build/)  
+**Versions**: pnpm 10.11.0, Turborepo 2.5.3
+
+## Project Structure
+
+```
+strava-kudosik/
+├── chrome-extension/  # Chrome extension manifest & config
+├── pages/             # Chrome extension pages
+│   ├── content/       # Content scripts (injected into pages)
+│   ├── content-ui/    # React components injected into pages
+│   ├── content-runtime/# Runtime content scripts
+│   ├── popup/         # Extension popup
+│   ├── options/       # Options page
+│   ├── side-panel/    # Side panel
+│   ├── devtools/      # DevTools extension
+│   └── devtools-panel/# DevTools panel
+├── packages/          # Shared packages
+│   ├── i18n/          # Internationalization
+│   ├── shared/        # Shared types & utilities
+│   ├── storage/       # Chrome storage helpers
+│   ├── ui/            # Shared UI components
+│   ├── hmr/           # Hot Module Reload for Chrome extension
+│   ├── env/           # Environment variables
+│   ├── tsconfig/      # Shared TypeScript configs
+│   ├── tailwindcss-config/ # Shared Tailwind config
+│   ├── vite-config/   # Shared Vite config
+│   ├── dev-utils/     # Development utilities
+│   ├── zipper/        # Extension packaging
+│   └── module-manager/# Module manager
+├── tests/e2e/         # End-to-end tests
+├── pnpm-workspace.yaml
+├── turbo.json
+└── package.json
+```
+
+## Workspace Protocol
+
+### Use `workspace:*` for Local Packages
+
+```json
+{
+  "dependencies": {
+    "@extension/shared": "workspace:*",      // ✅ Local package
+    "@extension/storage": "workspace:*",     // ✅ Local package
+    "@extension/i18n": "workspace:*",        // ✅ Local package
+    "react": "^19.1.0"                       // External package
+  }
+}
+```
+
+**Benefits**: Guaranteed local resolution, automatic version management, fails if package missing
+
+**Reference**: [pnpm Workspace Protocol](https://pnpm.io/workspaces#workspace-protocol-workspace)
+
+## Turborepo Configuration
+
+```json
+{
+  "pipeline": {
+    "build": {
+      "dependsOn": ["^build"],              // Build dependencies first
+      "outputs": ["dist/**", ".next/**"]
+    },
+    "dev": {
+      "cache": false,                       // Don't cache dev servers
+      "persistent": true                    // Long-running task
+    },
+    "test": {
+      "dependsOn": ["^build"]
+    }
+  }
+}
+```
+
+**Task Dependencies**: `^build` means "run build in dependencies first"  
+**Outputs**: Cached directories to speed up subsequent builds
+
+**Reference**: [Turborepo Pipeline](https://turbo.build/repo/docs/core-concepts/monorepos/running-tasks)
+
+## Running Commands
+
+### Turbo Filters
+
+```bash
+# Specific package
+pnpm turbo run build --filter=@extension/content
+
+# Package and dependencies
+pnpm turbo run build --filter=...@extension/popup
+
+# Multiple packages
+pnpm turbo run test --filter=@extension/content --filter=@extension/popup
+
+# All packages in directory
+pnpm turbo run lint --filter=./pages/*
+
+# Parallel execution
+pnpm turbo run dev --parallel
+
+# Force (ignore cache)
+pnpm turbo run build --force
+```
+
+### pnpm Filters
+
+```bash
+# Run in specific package
+pnpm --filter @extension/content dev
+
+# Install dependency
+pnpm --filter @extension/popup add axios
+
+# Run in all packages
+pnpm -r run test
+```
+
+**Reference**: [Turborepo Filtering](https://turbo.build/repo/docs/core-concepts/monorepos/filtering)
+
+## Package Structure
+
+### Shared Package Template
+
+```json
+{
+  "name": "@extension/storage",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "peerDependencies": {
+    "react": "^19.1.0"
+  }
+}
+```
+
+## TypeScript Path Aliases
+
+```json
+// tsconfig.base.json (root)
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@extension/shared": ["./packages/shared/src"],
+      "@extension/storage": ["./packages/storage/src"],
+      "@extension/i18n": ["./packages/i18n/src"],
+      "@extension/ui": ["./packages/ui/src"]
+    }
+  }
+}
+```
+
+## Best Practices
+
+### Code Organization
+
+- ✅ Keep shared code in `packages/`
+- ✅ Keep extension pages in `pages/`
+- ✅ Keep extension config in `chrome-extension/`
+- ❌ No circular dependencies between packages
+- ❌ Never import from `pages/` in `packages/`
+
+### Dependency Management
+
+```bash
+# ✅ Add to specific package
+pnpm --filter @extension/popup add axios
+
+# ✅ Add to root (for dev tools)
+pnpm add -D -w eslint
+
+# ✅ Update all
+pnpm update -r
+```
+
+### Build Order
+
+Turborepo handles automatically with `dependsOn: ["^build"]`:
+
+1. packages/tsconfig → packages/shared → packages/storage → packages/i18n → pages/*
+
+### Version Management
+
+- Use exact versions or carets consistently
+- Use `pnpm.overrides` in root for security patches
+
+```json
+{
+  "pnpm": {
+    "overrides": {
+      "axios": ">=1.13.2"
+    }
+  }
+}
+```
+
+## Common Issues
+
+### TypeScript can't find package
+
+```bash
+# Build the package first
+pnpm --filter @extension/shared run build
+
+# Or build all
+pnpm turbo run build
+```
+
+### Stale cache
+
+```bash
+# Clear Turbo cache
+pnpm turbo run build --force
+
+# Or delete cache
+rm -rf node_modules/.cache/turbo
+```
+
+### Circular dependencies
+
+Restructure to remove cycles - create a shared package used by both.
+
+## Workflow
+
+```bash
+# 1. Clone and install
+git clone <repo> && pnpm install
+
+# 2. Build all packages
+pnpm build
+
+# 3. Start development
+pnpm dev              # Chrome extension dev mode
+pnpm dev:firefox      # Firefox extension dev mode
+
+# 4. Add dependency
+pnpm --filter @extension/popup add <package>
+
+# 5. Run tests
+pnpm test
+
+# 6. Build for production
+pnpm build            # Chrome
+pnpm build:firefox    # Firefox
+
+# 7. Create distributable
+pnpm zip              # Creates extension-YYYYMMDD-HHmmss.zip
+pnpm zip:firefox
+
+# 8. Run E2E tests
+pnpm e2e              # Chrome
+pnpm e2e:firefox      # Firefox
+```
+
+## Performance Tips
+
+1. Use Turbo caching (automatic)
+2. Run tasks in parallel with `--parallel`
+3. Use filters to limit scope
+4. Use `workspace:*` protocol
+5. Share build artifacts via Turbo outputs
+6. Keep packages focused and small
+
+**Reference**: [Turborepo Performance](https://turbo.build/repo/docs/core-concepts/caching)
+
+## Checklist
+
+- ✅ Use `workspace:*` for local dependencies
+- ✅ Configure Turborepo pipeline
+- ✅ Set up TypeScript path aliases
+- ✅ Keep shared code in packages/
+- ✅ Use filters for targeted commands
+- ✅ Leverage Turbo caching
+- ✅ Run parallel when possible
+- ✅ Avoid circular dependencies
+- ✅ Use consistent versions
+- ✅ Configure proper package exports

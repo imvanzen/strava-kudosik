@@ -1,0 +1,186 @@
+---
+description: Tailwind CSS 4 utility-first styling patterns, configuration, responsive design, and component composition
+globs:
+  - "apps/dashboard/**/*.tsx"
+  - "apps/checkout/**/*.tsx"
+  - "packages/ui/**/*.tsx"
+  - "**/tailwind.config.*"
+  - "**/@theme.css"
+alwaysApply: false
+---
+
+# Tailwind CSS 4 Best Practices
+
+**Official Docs**: [Tailwind CSS v4](https://tailwindcss.com/)  
+**Version**: 4.1.11
+
+## Tailwind v4 Changes
+
+### CSS-First Configuration
+
+```css
+/* app.css or global.css */
+@import "tailwindcss";
+
+@theme {
+  --color-primary: oklch(0.5 0.2 250);
+  --color-secondary: oklch(0.6 0.15 300);
+  --spacing-xs: 0.5rem;
+  --font-sans: 'Inter', system-ui, sans-serif;
+}
+```
+
+**New**: CSS variables with `@theme`, native CSS imports  
+**Old (v3)**: JavaScript config file (`tailwind.config.js`)
+
+**Reference**: [Tailwind v4 Configuration](https://tailwindcss.com/docs/v4-beta)
+
+## Core Patterns
+
+### Layout
+
+- **Flexbox**: `flex`, `items-center`, `justify-between`, `gap-4`
+- **Grid**: `grid`, `grid-cols-3`, `gap-6`
+- **Container**: `container`, `mx-auto`, `px-4`, `max-w-7xl`
+- **Spacing**: `p-4` (padding), `m-2` (margin), `space-y-4` (children vertical spacing)
+
+### Typography
+
+- **Size**: `text-sm`, `text-base`, `text-4xl`
+- **Weight**: `font-normal`, `font-medium`, `font-bold`
+- **Color**: `text-gray-900`, `text-primary`
+- **Line height**: `leading-relaxed`, `leading-tight`
+- **Truncate**: `truncate` (single line), `line-clamp-3` (multi-line)
+
+### Colors & Backgrounds
+
+- **Text**: `text-gray-900`, `dark:text-white`
+- **Background**: `bg-white`, `dark:bg-gray-800`
+- **Gradients**: `bg-gradient-to-r from-blue-500 to-purple-600`
+- **Opacity**: `bg-black/50`, `text-gray-600/75`
+
+### Borders & Shadows
+
+- **Borders**: `border`, `border-gray-200`, `rounded-lg`
+- **Shadows**: `shadow-sm`, `shadow-md`, `hover:shadow-lg`
+- **Transitions**: `transition-shadow`, `duration-300`
+
+## Responsive Design
+
+Mobile-first breakpoints:
+
+```tsx
+<div className="
+  w-full          /* mobile (default) */
+  sm:w-1/2        /* 640px+ */
+  md:w-1/3        /* 768px+ */
+  lg:w-1/4        /* 1024px+ */
+  xl:w-1/5        /* 1280px+ */
+">
+```
+
+**Hide/Show**: `hidden md:block` (desktop only), `block md:hidden` (mobile only)
+
+### Container Queries (New in v4)
+
+```tsx
+<div className="@container">
+  <div className="@sm:grid-cols-2 @lg:grid-cols-3">
+    Container-responsive grid
+  </div>
+</div>
+```
+
+**Reference**: [Tailwind Responsive Design](https://tailwindcss.com/docs/responsive-design)
+
+## Component Variants (CVA)
+
+Use `class-variance-authority` for variant-based components:
+
+```typescript
+import { cva } from 'class-variance-authority';
+
+const buttonVariants = cva(
+  'inline-flex items-center justify-center rounded-lg font-medium transition-colors',
+  {
+    variants: {
+      variant: {
+        primary: 'bg-primary text-white hover:bg-primary/90',
+        outline: 'border-2 border-primary text-primary hover:bg-primary hover:text-white',
+      },
+      size: {
+        sm: 'px-3 py-1.5 text-sm',
+        lg: 'px-6 py-3 text-lg',
+      },
+    },
+    defaultVariants: { variant: 'primary', size: 'md' },
+  }
+);
+```
+
+**Reference**: [CVA Documentation](https://cva.style/docs)
+
+## cn() Helper Function
+
+Use for conditional classes:
+
+```typescript
+import { clsx } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+
+export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
+
+// Usage
+<div className={cn(
+  'base-class',
+  isActive && 'active-class',
+  className // Props override
+)}>
+```
+
+**Package**: `@chekouts/utils` exports `cn()`
+
+## State Variants
+
+```tsx
+<button className="
+  bg-blue-500
+  hover:bg-blue-600
+  focus:bg-blue-700
+  active:bg-blue-800
+  disabled:opacity-50
+  disabled:cursor-not-allowed
+">
+```
+
+**Dark Mode**: `dark:bg-gray-900`, `dark:text-white`  
+**Group Hover**: `group` parent, `group-hover:bg-gray-100` child
+
+## Animations
+
+```tsx
+// Transitions
+<div className="transition-all duration-300 ease-in-out hover:scale-105">
+
+// 3D Transforms (New in v4)
+<div className="rotate-x-12 rotate-y-6 perspective-1000">
+
+// Fade
+<div className="opacity-0 data-[state=open]:opacity-100 transition-opacity">
+```
+
+## Best Practices
+
+- ✅ Use utility classes, avoid custom CSS
+- ✅ Follow mobile-first responsive design
+- ✅ Use semantic color names (primary, secondary)
+- ✅ Leverage dark mode variants
+- ✅ Extract components with CVA for variants
+- ✅ Use `cn()` helper for conditional classes
+- ✅ Use complete class names (not dynamic `text-${color}-500`)
+- ✅ Test responsive breakpoints
+- ❌ Don't use `@apply` (except for very common patterns)
+- ❌ Don't generate classes dynamically with template literals
+- ❌ Don't create custom CSS when utilities exist
+
+**Reference**: [Tailwind Best Practices](https://tailwindcss.com/docs/reusing-styles)

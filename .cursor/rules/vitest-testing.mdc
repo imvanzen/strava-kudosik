@@ -1,0 +1,222 @@
+---
+description: Vitest testing patterns for unit, integration, and component tests with React Testing Library
+globs:
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/*.spec.ts"
+  - "**/*.spec.tsx"
+  - "**/vitest.config.ts"
+alwaysApply: false
+---
+
+# Vitest Testing Best Practices
+
+**Official Docs**: [Vitest](https://vitest.dev/) | [React Testing Library](https://testing-library.com/)  
+**Version**: Vitest 4.0.10
+
+## Test File Organization
+
+Colocate tests with source files:
+
+```
+src/components/Button.tsx
+src/components/Button.test.tsx  # or .spec.tsx
+```
+
+## AAA Pattern (Arrange, Act, Assert)
+
+```typescript
+describe('UserService', () => {
+  it('should create a user', () => {
+    // Arrange - setup
+    const userData = { name: 'John', email: 'john@example.com' };
+    
+    // Act - execute
+    const user = createUser(userData);
+    
+    // Assert - verify
+    expect(user).toMatchObject(userData);
+  });
+});
+```
+
+**Reference**: [Vitest API](https://vitest.dev/api/)
+
+## Component Testing
+
+### Basic Pattern
+
+```typescript
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+describe('Button', () => {
+  it('calls onClick when clicked', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    
+    render(<Button onClick={onClick}>Click</Button>);
+    await user.click(screen.getByText('Click'));
+    
+    expect(onClick).toHaveBeenCalled();
+  });
+});
+```
+
+**Prefer**: `userEvent` over `fireEvent` (more realistic)  
+**Queries**: `getByRole`, `getByLabelText`, `getByText` (avoid `getByTestId`)
+
+### Async Components
+
+```typescript
+it('displays user data after loading', async () => {
+  render(<UserProfile userId="1" />);
+  
+  expect(screen.getByText(/loading/i)).toBeInTheDocument();
+  
+  await waitFor(() => {
+    expect(screen.getByText('John Doe')).toBeInTheDocument();
+  });
+});
+```
+
+**Reference**: [Testing Library Queries](https://testing-library.com/docs/queries/about)
+
+## Mocking
+
+### Functions
+
+```typescript
+// Mock function
+const callback = vi.fn();
+expect(callback).toHaveBeenCalledWith(1);
+
+// Mock implementation
+const multiply = vi.fn((a, b) => a * b);
+
+// Return different values
+const mock = vi.fn()
+  .mockReturnValueOnce('first')
+  .mockReturnValueOnce('second')
+  .mockReturnValue('default');
+```
+
+### Modules
+
+```typescript
+// Mock entire module
+vi.mock('./api', () => ({
+  fetchUser: vi.fn(),
+}));
+
+// Type cast and use
+vi.mocked(fetchUser).mockResolvedValue(mockUser);
+```
+
+### Timers
+
+```typescript
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+it('delays function call', () => {
+  const callback = vi.fn();
+  setTimeout(callback, 1000);
+  
+  vi.advanceTimersByTime(1000);
+  expect(callback).toHaveBeenCalled();
+});
+```
+
+**Reference**: [Vitest Mocking](https://vitest.dev/guide/mocking.html)
+
+## Testing with Providers
+
+### Custom Render Function
+
+```typescript
+// test-utils.tsx
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+const AllProviders = ({ children }) => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+};
+
+export const customRender = (ui, options) => render(ui, { wrapper: AllProviders, ...options });
+
+export * from '@testing-library/react';
+export { customRender as render };
+```
+
+### Testing Hooks
+
+```typescript
+import { renderHook, act } from '@testing-library/react';
+
+it('increments counter', () => {
+  const { result } = renderHook(() => useCounter(0));
+  
+  expect(result.current.count).toBe(0);
+  
+  act(() => result.current.increment());
+  
+  expect(result.current.count).toBe(1);
+});
+```
+
+## Testing with TanStack Query
+
+```typescript
+it('fetches users successfully', async () => {
+  const queryClient = new QueryClient();
+  
+  global.fetch = vi.fn(() => Promise.resolve({
+    json: () => Promise.resolve([{ id: '1', name: 'John' }])
+  }));
+  
+  const wrapper = ({ children }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  
+  const { result } = renderHook(() => useUsers(), { wrapper });
+  
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(result.current.data).toHaveLength(1);
+});
+```
+
+## Code Coverage
+
+```typescript
+// vitest.config.ts
+export default defineConfig({
+  test: {
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json', 'html'],
+      exclude: ['node_modules/', '**/*.test.ts', '**/*.config.ts'],
+      thresholds: { lines: 80, functions: 80, branches: 80 },
+    },
+  },
+});
+```
+
+## Best Practices
+
+- ✅ Test behavior, not implementation
+- ✅ Use semantic queries (`getByRole`, `getByLabelText`)
+- ✅ Use `userEvent` over `fireEvent`
+- ✅ Test accessibility (ensure proper ARIA attributes)
+- ✅ Mock external dependencies (APIs, timers, modules)
+- ✅ Use `beforeEach`/`afterEach` for setup/cleanup
+- ✅ Write descriptive test names
+- ✅ Keep tests independent
+- ✅ Aim for high coverage on critical paths
+- ❌ Don't test implementation details
+- ❌ Don't test internal state directly
+- ❌ Don't use `getByTestId` unless necessary
+
+**Query Priority**: getByRole → getByLabelText → getByPlaceholderText → getByText → getByTestId
+
+**Reference**: [Testing Library Best Practices](https://testing-library.com/docs/queries/about#priority)

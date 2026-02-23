@@ -1,0 +1,232 @@
+---
+description: Chrome storage API patterns for persisting extension data
+globs:
+  - "packages/storage/**/*.ts"
+  - "pages/*/src/**/*.ts"
+  - "pages/*/src/**/*.tsx"
+alwaysApply: false
+---
+
+# Chrome Storage API
+
+**Official Docs**: [Chrome Storage](https://developer.chrome.com/docs/extensions/reference/api/storage)
+
+## Storage Types
+
+### `chrome.storage.local`
+- Stored locally on user's machine
+- Not synced across devices
+- 10MB limit (can request unlimited via manifest)
+- Use for: Large data, user-generated content, cached data
+
+### `chrome.storage.sync`
+- Synced across user's Chrome browsers (if logged in)
+- 100KB limit, 8KB per item
+- Rate limited (1000 writes/hour)
+- Use for: User preferences, settings, small config
+
+### `chrome.storage.session`
+- In-memory only, cleared when browser closes
+- Not persisted
+- Use for: Temporary state, session data
+
+## Storage Helpers (`@extension/storage`)
+
+This project provides type-safe storage helpers:
+
+```typescript
+import { exampleThemeStorage } from '@extension/storage';
+
+// Get value
+const theme = await exampleThemeStorage.get();
+
+// Set value
+await exampleThemeStorage.set('dark');
+
+// Subscribe to changes
+exampleThemeStorage.subscribe(() => {
+  console.log('Theme changed');
+});
+
+// Toggle (for boolean values)
+await exampleThemeStorage.toggle();
+```
+
+## Creating Storage Helpers
+
+Use `createStorage` from `@extension/storage`:
+
+```typescript
+import { createStorage, StorageEnum, BaseStorage } from '@extension/storage';
+
+// Simple key-value storage
+export const skipNewStorage = createStorage<boolean>(
+  'skip-new-kudos',
+  false,
+  {
+    storageEnum: StorageEnum.Local,
+    liveUpdate: true,
+  }
+);
+
+// Complex object storage
+type UserPreferences = {
+  autoStart: boolean;
+  interval: number;
+  skipNew: boolean;
+};
+
+export const preferencesStorage = createStorage<UserPreferences>(
+  'user-preferences',
+  {
+    autoStart: false,
+    interval: 2000,
+    skipNew: false,
+  },
+  {
+    storageEnum: StorageEnum.Sync,
+    liveUpdate: true,
+  }
+);
+```
+
+## Usage Patterns
+
+### In React Components
+
+```typescript
+import { exampleThemeStorage } from '@extension/storage';
+import { useEffect, useState } from 'react';
+
+function ThemeToggle() {
+  const [theme, setTheme] = useState<string>('light');
+
+  useEffect(() => {
+    // Load initial value
+    exampleThemeStorage.get().then(setTheme);
+
+    // Subscribe to changes
+    const unsubscribe = exampleThemeStorage.subscribe(() => {
+      exampleThemeStorage.get().then(setTheme);
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const toggleTheme = async () => {
+    const newTheme = theme === 'light' ? 'dark' : 'light';
+    await exampleThemeStorage.set(newTheme);
+  };
+
+  return <button onClick={toggleTheme}>Theme: {theme}</button>;
+}
+```
+
+### With Custom Hook
+
+```typescript
+import { exampleThemeStorage } from '@extension/storage';
+import { useEffect, useState } from 'react';
+
+function useStorage<T>(storage: BaseStorage<T>) {
+  const [value, setValue] = useState<T>();
+
+  useEffect(() => {
+    storage.get().then(setValue);
+    const unsubscribe = storage.subscribe(() => {
+      storage.get().then(setValue);
+    });
+    return unsubscribe;
+  }, [storage]);
+
+  return [value, storage.set.bind(storage)] as const;
+}
+
+// Usage
+function Component() {
+  const [theme, setTheme] = useStorage(exampleThemeStorage);
+  return <button onClick={() => setTheme('dark')}>{theme}</button>;
+}
+```
+
+### In Content Scripts
+
+```typescript
+import { skipNewStorage } from '@extension/storage';
+
+async function initContentScript() {
+  const skipNew = await skipNewStorage.get();
+  console.log('Skip new posts:', skipNew);
+
+  // Update setting
+  await skipNewStorage.set(true);
+
+  // Listen for changes from popup/options
+  skipNewStorage.subscribe(() => {
+    skipNewStorage.get().then((value) => {
+      console.log('Setting changed:', value);
+      // Update UI or behavior
+    });
+  });
+}
+```
+
+## Direct Chrome Storage API
+
+For advanced use cases:
+
+```typescript
+// Set
+await chrome.storage.local.set({ key: 'value' });
+
+// Get
+const result = await chrome.storage.local.get('key');
+console.log(result.key);
+
+// Get multiple
+const data = await chrome.storage.local.get(['key1', 'key2']);
+
+// Remove
+await chrome.storage.local.remove('key');
+
+// Clear all
+await chrome.storage.local.clear();
+
+// Listen to changes
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === 'local' && changes.key) {
+    console.log('Old value:', changes.key.oldValue);
+    console.log('New value:', changes.key.newValue);
+  }
+});
+```
+
+## Quota Management
+
+```typescript
+// Check quota usage
+chrome.storage.local.getBytesInUse(null, (bytesInUse) => {
+  console.log(`Using ${bytesInUse} bytes`);
+});
+
+// Request unlimited storage (add to manifest)
+{
+  "permissions": ["storage", "unlimitedStorage"]
+}
+```
+
+## Best Practices
+
+- ✅ Use `@extension/storage` helpers for type safety
+- ✅ Use `chrome.storage.sync` for user preferences (< 8KB per item)
+- ✅ Use `chrome.storage.local` for large data
+- ✅ Use `chrome.storage.session` for temporary state
+- ✅ Subscribe to storage changes for live updates
+- ✅ Handle storage errors (quota exceeded, etc.)
+- ✅ Keep keys descriptive and namespaced
+- ✅ Use `liveUpdate: true` for real-time sync across extension pages
+- ❌ Don't store sensitive data unencrypted
+- ❌ Don't exceed sync quota (100KB total, 8KB per item)
+- ❌ Don't use localStorage (not accessible from service worker)
+
+**Reference**: [Chrome Storage API](https://developer.chrome.com/docs/extensions/reference/api/storage)

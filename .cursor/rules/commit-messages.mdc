@@ -1,0 +1,18 @@
+---
+description: Commit message constraints enforced by lefthook + commitlint
+alwaysApply: false
+---
+
+# Commit message constraints
+
+Commit messages in this project must satisfy the following. They are enforced by **lefthook** (commit-msg hook) and **commitlint** (`commitlint.config.js` → `@commitlint/config-conventional`).
+
+## Invariants
+
+- **Subject line (first line):** maximum **100 characters** total. Format: `type[(scope)]: subject`. No trailing period.
+- **Type:** exactly one of (lowercase): `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`.
+- **Subject:** imperative mood, lowercase; not sentence-case, start-case, pascal-case, or upper-case.
+- **Scope:** optional; if present, short noun (e.g. component or area).
+- **Body and footer:** each line ≤100 characters. Single blank line between header and body, and between body and footer.
+
+Violations cause the commit-msg hook to reject the commit.

@@ -1,0 +1,195 @@
+---
+description: Chrome extension messaging patterns for communication between components
+globs:
+  - "pages/*/src/**/*.ts"
+  - "pages/*/src/**/*.tsx"
+  - "chrome-extension/src/**/*.ts"
+alwaysApply: false
+---
+
+# Chrome Extension Messaging
+
+**Official Docs**: [Chrome Message Passing](https://developer.chrome.com/docs/extensions/mv3/messaging/)
+
+## Message Types
+
+### One-Time Messages
+
+Use `chrome.runtime.sendMessage()` and `chrome.tabs.sendMessage()`:
+
+```typescript
+// Send from popup/background to content script
+chrome.tabs.sendMessage(
+  tabId,
+  { action: 'START_KUDOS' },
+  (response) => {
+    if (chrome.runtime.lastError) {
+      console.error(chrome.runtime.lastError);
+      return;
+    }
+    console.log(response);
+  }
+);
+
+// Receive in content script
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === 'START_KUDOS') {
+    performAction();
+    sendResponse({ success: true });
+  }
+  return true; // IMPORTANT: Keep channel open for async
+});
+```
+
+### Long-Lived Connections
+
+Use `chrome.runtime.connect()` for streams of messages:
+
+```typescript
+// Connect from content script
+const port = chrome.runtime.connect({ name: 'kudos-channel' });
+
+port.postMessage({ action: 'STATUS_UPDATE', progress: 0.5 });
+
+port.onMessage.addListener((msg) => {
+  console.log('Received:', msg);
+});
+
+// Listen in background
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === 'kudos-channel') {
+    port.onMessage.addListener((msg) => {
+      // Handle
+      port.postMessage({ response: 'ok' });
+    });
+  }
+});
+```
+
+## Message Patterns (This Project)
+
+### Start Kudos Process
+
+```typescript
+// From popup/side-panel
+chrome.tabs.sendMessage(tabId, { action: 'START_KUDOS' }, (response) => {
+  if (response?.success) {
+    console.log('Kudos process started');
+  }
+});
+
+// In content script
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message.action === 'START_KUDOS') {
+    startClicking(athleteName);
+    sendResponse({ success: true });
+  }
+  return true;
+});
+```
+
+### Stop Kudos Process
+
+```typescript
+chrome.tabs.sendMessage(tabId, { action: 'STOP_KUDOS' });
+```
+
+### Toggle Skip New
+
+```typescript
+chrome.tabs.sendMessage(
+  tabId,
+  { action: 'TOGGLE_SKIP_NEW', value: true },
+  (response) => {
+    console.log('Skip new:', response.skipNew);
+  }
+);
+```
+
+### Get Status
+
+```typescript
+chrome.tabs.sendMessage(tabId, { action: 'GET_STATUS' }, (response) => {
+  const { isRunning, skipNew, currentIndex, totalButtons } = response;
+  // Update UI
+});
+```
+
+## Message Schema (Type Safety)
+
+Define message types for type safety:
+
+```typescript
+// packages/shared/src/types/messages.ts
+export type Message =
+  | { action: 'START_KUDOS' }
+  | { action: 'STOP_KUDOS' }
+  | { action: 'TOGGLE_SKIP_NEW'; value: boolean }
+  | { action: 'GET_STATUS' };
+
+export type Response =
+  | { success: true }
+  | { success: false; error: string }
+  | { success: true; skipNew: boolean }
+  | {
+      success: true;
+      isRunning: boolean;
+      skipNew: boolean;
+      currentIndex: number;
+      totalButtons: number;
+    };
+```
+
+Usage:
+
+```typescript
+chrome.runtime.onMessage.addListener(
+  (message: Message, sender, sendResponse: (response: Response) => void) => {
+    // TypeScript will enforce correct message/response structure
+  }
+);
+```
+
+## External Messaging
+
+Send messages from web pages to extension:
+
+```typescript
+// From web page
+chrome.runtime.sendMessage(extensionId, { greeting: 'hello' }, (response) => {
+  console.log(response);
+});
+
+// In extension background
+chrome.runtime.onMessageExternal.addListener((request, sender, sendResponse) => {
+  if (sender.url?.includes('approved-domain.com')) {
+    sendResponse({ response: 'ok' });
+  }
+});
+```
+
+Requires manifest permission:
+
+```json
+{
+  "externally_connectable": {
+    "matches": ["https://www.strava.com/*"]
+  }
+}
+```
+
+## Best Practices
+
+- ✅ Always check `chrome.runtime.lastError` after sendMessage
+- ✅ Return `true` in onMessage listener for async responses
+- ✅ Define typed message schemas for type safety
+- ✅ Handle connection disconnects (port.onDisconnect)
+- ✅ Validate message structure before processing
+- ✅ Use descriptive action names (e.g., `START_KUDOS` not `start`)
+- ✅ Send acknowledgment responses (`{ success: true }`)
+- ✅ Use long-lived connections for streaming data
+- ❌ Don't forget sendResponse callback for async operations
+- ❌ Don't send large data in messages (use storage instead)
+- ❌ Don't trust external messages without validation
+
+**Reference**: [Chrome Message Passing](https://developer.chrome.com/docs/extensions/mv3/messaging/)

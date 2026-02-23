@@ -1,0 +1,240 @@
+---
+description: TypeScript coding standards, naming conventions, type safety, and best practices across the monorepo
+globs:
+  - "**/*.ts"
+  - "**/*.tsx"
+  - "**/tsconfig.json"
+alwaysApply: false
+---
+
+# TypeScript Standards & Best Practices
+
+**Official Docs**: [TypeScript Handbook](https://www.typescriptlang.org/docs/handbook/intro.html)  
+**Version**: 5.8.3
+
+## Naming Conventions
+
+| Type | Convention | Example |
+|------|-----------|---------|
+| Variables/Functions | camelCase | `userName`, `fetchUser()` |
+| Booleans | is/has/can prefix | `isActive`, `hasPermission`, `canEdit` |
+| Classes/Interfaces/Types | PascalCase | `UserService`, `User`, `UserId` |
+| Constants | UPPER_SNAKE_CASE | `API_BASE_URL`, `MAX_RETRIES` |
+| Files (non-components) | kebab-case | `user-service.ts`, `format-date.ts` |
+| Components | PascalCase | `UserProfile.tsx`, `Button.tsx` |
+| Directories | kebab-case | `user-management/`, `api-client/` |
+
+## Type Safety
+
+### Avoid `any`
+
+```typescript
+// ❌ BAD
+function process(data: any) { }
+
+// ✅ GOOD - Specific type
+function process(data: { value: string }): string { }
+
+// ✅ GOOD - Unknown for truly unknown data
+function process(data: unknown): string {
+  if (typeof data === 'object' && data !== null && 'value' in data) {
+    return String(data.value);
+  }
+  throw new Error('Invalid data');
+}
+
+// ✅ GOOD - Generics
+function process<T extends { value: string }>(data: T): string {
+  return data.value;
+}
+```
+
+### Explicit Return Types
+
+```typescript
+// ✅ Explicit return type prevents accidental changes
+function getUsers(): Promise<User[]> {
+  return fetchUsers();
+}
+```
+
+### Strict Null Checks
+
+```typescript
+// Handle null/undefined explicitly
+function findUser(id: string): User | null { }
+
+// Optional chaining & nullish coalescing
+const name = user?.profile?.name ?? 'Unknown';
+```
+
+**Reference**: [TypeScript Strictness](https://www.typescriptlang.org/tsconfig#strict)
+
+## Interface vs Type
+
+**Use Interface**:
+- Object shapes
+- When you might extend
+- Declaration merging
+
+**Use Type**:
+- Unions: `type Status = 'idle' | 'loading' | 'success'`
+- Intersections: `type Admin = User & { role: 'admin' }`
+- Mapped types, utility types
+- Function signatures: `type Handler = (e: Event) => void`
+
+## Utility Types
+
+- `Partial<T>` - All properties optional
+- `Required<T>` - All properties required
+- `Readonly<T>` - All properties readonly
+- `Pick<T, K>` - Select specific properties
+- `Omit<T, K>` - Exclude specific properties
+- `Record<K, T>` - Key-value pairs
+- `Extract<T, U>` - Extract from union
+- `Exclude<T, U>` - Exclude from union
+- `ReturnType<F>` - Get function return type
+- `Parameters<F>` - Get function parameters
+- `Awaited<T>` - Get Promise type
+
+**Reference**: [TypeScript Utility Types](https://www.typescriptlang.org/docs/handbook/utility-types.html)
+
+## Generics
+
+```typescript
+// Basic generic
+function identity<T>(value: T): T { return value; }
+
+// With constraints
+function getProperty<T, K extends keyof T>(obj: T, key: K): T[K] {
+  return obj[key];
+}
+
+// Multiple type parameters
+function pair<A, B>(first: A, second: B): [A, B] {
+  return [first, second];
+}
+
+// Default type parameter
+interface PagedResult<T, TMeta = { total: number }> {
+  data: T[];
+  meta: TMeta;
+}
+```
+
+**Reference**: [TypeScript Generics](https://www.typescriptlang.org/docs/handbook/2/generics.html)
+
+## Type Guards
+
+```typescript
+// Type predicate
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+// Discriminated unions
+type Response = 
+  | { status: 'success'; data: User }
+  | { status: 'error'; error: string };
+
+function handle(response: Response) {
+  if (response.status === 'success') {
+    console.log(response.data); // TypeScript knows this exists
+  } else {
+    console.error(response.error); // TypeScript knows this exists
+  }
+}
+```
+
+**Reference**: [TypeScript Narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
+
+## Immutability
+
+```typescript
+// Use const
+const users: User[] = [];
+
+// Use readonly
+interface Config {
+  readonly apiUrl: string;
+}
+
+// Readonly arrays
+function process(items: readonly string[]): void { }
+
+// as const for literal types
+const config = { api: 'https://api.example.com', timeout: 5000 } as const;
+// Type: { readonly api: "https://api.example.com"; readonly timeout: 5000 }
+```
+
+## Enums vs Union Types
+
+```typescript
+// ✅ Prefer union types
+type Status = 'pending' | 'active' | 'completed';
+
+// ✅ Or const object
+const Status = { PENDING: 'pending', ACTIVE: 'active', COMPLETED: 'completed' } as const;
+type Status = (typeof Status)[keyof typeof Status];
+
+// ⚠️ Use enums sparingly (adds runtime code)
+enum HttpStatus { OK = 200, NotFound = 404 }
+```
+
+## Async/Await
+
+```typescript
+// Always type async functions
+async function fetchUser(id: string): Promise<User> {
+  const res = await fetch(`/api/users/${id}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// Error handling
+try {
+  await fetchUser(id);
+} catch (error) {
+  if (error instanceof Error) {
+    console.error(error.message);
+  }
+  throw error;
+}
+```
+
+## TSConfig Recommendations
+
+```json
+{
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  }
+}
+```
+
+## Best Practices
+
+- ✅ Use strict mode
+- ✅ Avoid `any`, use `unknown` or specific types
+- ✅ Provide explicit return types for functions
+- ✅ Use `const` over `let`, never use `var`
+- ✅ Use `readonly` for immutable data
+- ✅ Prefer interfaces for objects, types for unions
+- ✅ Use type guards for runtime checking
+- ✅ Handle null/undefined explicitly
+- ✅ Use utility types (Partial, Pick, Omit)
+- ✅ Use generics for reusable code
+- ✅ Follow naming conventions
+- ✅ Leverage type inference where appropriate
+- ❌ Don't use `any`
+- ❌ Don't skip error handling
+- ❌ Don't ignore compiler warnings

@@ -1,0 +1,263 @@
+---
+description: Vite configuration for Chrome extension development with HMR and multi-page builds
+globs:
+  - "packages/vite-config/**/*.ts"
+  - "pages/*/vite.config.ts"
+  - "vite.config.ts"
+alwaysApply: false
+---
+
+# Vite for Chrome Extensions
+
+**Official Docs**: [Vite](https://vitejs.dev/) | [Chrome Extension Boilerplate](https://github.com/Jonghakseo/chrome-extension-boilerplate-react-vite)
+
+## Project Setup
+
+This project uses:
+- **Vite 6.3.6** for building
+- **Turborepo 2.5.3** for monorepo orchestration
+- **Custom HMR plugin** (`@extension/hmr`) for hot reload in Chrome extensions
+
+## Multi-Page Architecture
+
+Each extension page (popup, options, content, etc.) is a separate Vite app:
+
+```
+pages/
+├── popup/
+│   ├── vite.config.ts
+│   ├── src/
+│   └── index.html
+├── options/
+│   ├── vite.config.ts
+│   ├── src/
+│   └── index.html
+├── content/
+│   ├── vite.config.ts
+│   └── src/
+└── ...
+```
+
+## Vite Config Pattern
+
+### Shared Config (`packages/vite-config/`)
+
+Base configuration for all pages:
+
+```typescript
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { withHmr } from '@extension/hmr';
+
+export const sharedConfig = defineConfig({
+  plugins: [react()],
+  build: {
+    outDir: 'dist',
+    rollupOptions: {
+      // Code splitting
+      output: {
+        entryFileNames: '[name].js',
+        chunkFileNames: '[name].js',
+        assetFileNames: '[name].[ext]',
+      },
+    },
+  },
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
+  },
+});
+```
+
+### Page-Specific Config
+
+Each page extends shared config:
+
+```typescript
+// pages/popup/vite.config.ts
+import { defineConfig } from 'vite';
+import { sharedConfig } from '@extension/vite-config';
+
+export default defineConfig({
+  ...sharedConfig,
+  build: {
+    ...sharedConfig.build,
+    lib: {
+      entry: 'src/index.tsx',
+      formats: ['iife'],
+      name: 'Popup',
+    },
+  },
+});
+```
+
+## Hot Module Reload (HMR)
+
+Custom HMR plugin (`@extension/hmr`) enables live reload for Chrome extensions:
+
+```typescript
+import { withHmr } from '@extension/hmr';
+
+export default withHmr(
+  defineConfig({
+    // ...config
+  }),
+  {
+    contentScripts: ['content/strava.iife.js'],
+    backgroundScript: 'background.js',
+  }
+);
+```
+
+**How it works**:
+1. Vite watches for file changes
+2. HMR plugin injects reload logic
+3. Extension reloads automatically on change
+
+**Development mode only** - disabled in production builds.
+
+## Content Scripts Build
+
+Content scripts need IIFE format (no module imports):
+
+```typescript
+// pages/content/vite.config.ts
+export default defineConfig({
+  build: {
+    lib: {
+      entry: 'src/index.ts',
+      formats: ['iife'],
+      name: 'ContentScript',
+    },
+    rollupOptions: {
+      output: {
+        entryFileNames: 'strava.iife.js',
+      },
+    },
+  },
+});
+```
+
+## Environment Variables
+
+Use `@extension/env` package for type-safe env vars:
+
+```typescript
+import { env } from '@extension/env';
+
+console.log(env.API_URL);
+console.log(env.IS_DEV);
+```
+
+Vite env vars are prefixed with `VITE_`:
+
+```bash
+# .env
+VITE_API_URL=https://api.example.com
+```
+
+## Build Scripts
+
+```json
+{
+  "scripts": {
+    "clean:bundle": "rimraf dist && turbo clean:bundle",
+    "type-check": "turbo type-check",
+    "build": "pnpm set-global-env && pnpm base-build",
+    "build:firefox": "pnpm set-global-env CLI_CEB_FIREFOX=true && pnpm base-build",
+    "dev": "pnpm set-global-env CLI_CEB_DEV=true && pnpm base-dev",
+    "dev:firefox": "pnpm set-global-env CLI_CEB_DEV=true CLI_CEB_FIREFOX=true && pnpm base-dev",
+    "zip": "pnpm build && pnpm -F zipper zip",
+    "e2e": "pnpm zip && turbo e2e"
+  }
+}
+```
+
+**Key scripts**:
+- `dev` - Development mode with HMR (Chrome)
+- `dev:firefox` - Development mode for Firefox
+- `build` - Production build (Chrome)
+- `build:firefox` - Production build for Firefox
+- `zip` - Create distributable zip file
+- `e2e` - Run end-to-end tests
+
+## Turborepo Pipeline
+
+```json
+{
+  "pipeline": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "type-check": {
+      "dependsOn": ["^build"]
+    }
+  }
+}
+```
+
+**Task dependencies**:
+- `^build` - Build dependencies first (packages before pages)
+- `cache: false` - Don't cache dev server
+- `persistent: true` - Long-running task (dev server)
+
+## Output Structure
+
+After build, `dist/` contains:
+
+```
+dist/
+├── manifest.json
+├── background.js
+├── popup/
+│   ├── index.html
+│   └── index.js
+├── options/
+│   ├── index.html
+│   └── index.js
+├── content/
+│   └── strava.iife.js
+├── side-panel/
+│   ├── index.html
+│   └── index.js
+└── icon-*.png
+```
+
+## Firefox Support
+
+Firefox-specific builds remove unsupported features:
+
+```typescript
+// Manifest differences
+if (process.env.CLI_CEB_FIREFOX) {
+  delete manifest.permissions.sidePanel; // Firefox doesn't support side panel
+}
+```
+
+Build for Firefox:
+
+```bash
+pnpm build:firefox
+```
+
+## Best Practices
+
+- ✅ Use shared Vite config for consistency
+- ✅ Build content scripts as IIFE (not ESM)
+- ✅ Enable HMR in development for fast iteration
+- ✅ Use Turborepo for parallel builds
+- ✅ Type-check before build (`pnpm type-check`)
+- ✅ Clean dist before build (`pnpm clean:bundle`)
+- ✅ Test in both Chrome and Firefox when possible
+- ✅ Use environment variables for config
+- ❌ Don't commit `dist/` folder
+- ❌ Don't use dynamic imports in content scripts
+- ❌ Don't enable HMR in production
+
+**Reference**: [Vite Build Guide](https://vitejs.dev/guide/build.html)

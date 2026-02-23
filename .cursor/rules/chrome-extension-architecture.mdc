@@ -1,0 +1,230 @@
+---
+description: Chrome Extension Manifest V3 architecture patterns, structure, and best practices
+alwaysApply: true
+---
+
+# Chrome Extension Architecture
+
+**Official Docs**: [Chrome Extensions](https://developer.chrome.com/docs/extensions)  
+**Manifest Version**: 3
+
+## Project Overview
+
+This is a Chrome extension that automates kudos on Strava. The extension injects content scripts into Strava's dashboard to automatically click kudos buttons on feed entries.
+
+## Extension Structure
+
+```
+chrome-extension/
+├── manifest.ts              # Manifest configuration
+├── src/background/          # Service worker (background script)
+└── public/                  # Icons, content CSS
+
+pages/
+├── content/                 # Content scripts (TypeScript)
+│   └── src/
+│       ├── strava-kudos.ts # Main content script logic
+│       └── matches/strava/  # Strava-specific code
+├── content-ui/              # React components injected into pages
+├── content-runtime/         # Runtime content scripts
+├── popup/                   # Extension popup (action button)
+├── options/                 # Options/settings page
+├── side-panel/             # Chrome side panel
+├── devtools/               # DevTools extension
+└── devtools-panel/         # DevTools panel
+
+packages/
+├── storage/                 # Chrome storage API helpers
+├── i18n/                   # Internationalization
+├── shared/                 # Shared types & utilities
+└── hmr/                    # Hot Module Reload for dev
+```
+
+## Extension Components
+
+### Manifest (`chrome-extension/manifest.ts`)
+
+Defines extension metadata, permissions, and entry points:
+
+```typescript
+{
+  manifest_version: 3,
+  name: '__MSG_extensionName__',
+  version: packageJson.version,
+  permissions: ['storage', 'scripting', 'tabs', 'notifications', 'sidePanel'],
+  host_permissions: ['<all_urls>'],
+  background: {
+    service_worker: 'background.js',
+    type: 'module',
+  },
+  action: {
+    default_popup: 'popup/index.html',
+    default_icon: 'icon-34.png',
+  },
+  content_scripts: [
+    {
+      matches: ['https://www.strava.com/dashboard*'],
+      js: ['content/strava.iife.js'],
+    },
+  ],
+}
+```
+
+### Background Service Worker
+
+- Runs in the background, handles events
+- Use for: API calls, alarms, extension lifecycle events
+- **Important**: Cannot access DOM, no window object
+- Lives in `chrome-extension/src/background/`
+
+### Content Scripts (`pages/content/`)
+
+- Injected into web pages matching URL patterns
+- **Can access**: DOM, page JavaScript
+- **Cannot access**: Extension APIs (use messaging)
+- This extension: Injects into `https://www.strava.com/dashboard*`
+- Main logic: `pages/content/src/strava-kudos.ts`
+
+### Content UI (`pages/content-ui/`)
+
+- React components rendered inside web pages
+- Useful for UI overlays, injected widgets
+- Uses Shadow DOM to avoid CSS conflicts
+
+### Popup (`pages/popup/`)
+
+- React app shown when clicking extension icon
+- Can communicate with content scripts via messaging
+- Loses state when closed (use chrome.storage for persistence)
+
+### Options Page (`pages/options/`)
+
+- Settings/configuration page
+- Opened via `chrome.runtime.openOptionsPage()`
+- Use chrome.storage to persist settings
+
+### Side Panel (`pages/side-panel/`)
+
+- Chrome 114+ feature
+- Persistent panel beside the main content
+- Better for complex UI than popup
+
+## Communication Patterns
+
+### Content Script ↔ Popup/Background
+
+Use `chrome.runtime` messaging:
+
+```typescript
+// Send message from popup/background
+chrome.tabs.sendMessage(tabId, { action: 'START_KUDOS' }, (response) => {
+  console.log(response);
+});
+
+// Receive in content script
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === 'START_KUDOS') {
+    startKudos();
+    sendResponse({ success: true });
+  }
+  return true; // Keep channel open for async
+});
+```
+
+### Content Script ↔ Page Context
+
+Use `window.postMessage` for isolated world communication:
+
+```typescript
+// From content script to page
+window.postMessage({ type: 'FROM_EXTENSION', data }, '*');
+
+// Listen in page
+window.addEventListener('message', (event) => {
+  if (event.data.type === 'FROM_EXTENSION') {
+    // Handle
+  }
+});
+```
+
+## Storage Patterns
+
+Use `@extension/storage` package for type-safe storage:
+
+```typescript
+import { exampleThemeStorage } from '@extension/storage';
+
+// Get
+const theme = await exampleThemeStorage.get();
+
+// Set
+await exampleThemeStorage.set('dark');
+
+// Subscribe to changes
+exampleThemeStorage.subscribe(() => {
+  console.log('Theme changed');
+});
+```
+
+Storage types: `chrome.storage.local`, `chrome.storage.sync`, `chrome.storage.session`
+
+## Permissions
+
+Current permissions (see manifest):
+- `storage` - Chrome storage API
+- `scripting` - Dynamic script injection
+- `tabs` - Access to tabs API
+- `notifications` - Show notifications
+- `sidePanel` - Side panel API (Chrome only)
+- `host_permissions: ['<all_urls>']` - Access all URLs
+
+**⚠️ Production**: Limit host_permissions to only necessary domains (e.g., `https://www.strava.com/*`)
+
+## Development Workflow
+
+```bash
+# Start dev server with HMR
+pnpm dev              # Chrome
+pnpm dev:firefox      # Firefox
+
+# Build for production
+pnpm build            # Chrome
+pnpm build:firefox    # Firefox
+
+# Create distributable zip
+pnpm zip              # Chrome
+pnpm zip:firefox      # Firefox
+
+# Run E2E tests
+pnpm e2e              # Chrome
+pnpm e2e:firefox      # Firefox
+```
+
+## Loading Extension Locally
+
+### Chrome
+1. Navigate to `chrome://extensions`
+2. Enable "Developer mode"
+3. Click "Load unpacked"
+4. Select the `dist` directory
+
+### Firefox
+1. Navigate to `about:debugging#/runtime/this-firefox`
+2. Click "Load Temporary Add-on"
+3. Select `dist/manifest.json`
+
+## Best Practices
+
+- ✅ Use content scripts only for DOM interaction
+- ✅ Use background service worker for API calls, persistence
+- ✅ Minimize permissions (principle of least privilege)
+- ✅ Use chrome.storage for persistence (popup state is lost on close)
+- ✅ Use messaging for communication between components
+- ✅ Handle async responses with `return true` in message listeners
+- ✅ Use Shadow DOM in content-ui to avoid CSS conflicts
+- ✅ Test in both Chrome and Firefox when possible
+- ❌ Don't access DOM from background service worker
+- ❌ Don't store sensitive data in chrome.storage.local (use session or secure methods)
+- ❌ Don't use `eval()` or inline scripts (CSP violation)
+
+**Reference**: [Chrome Extensions Architecture](https://developer.chrome.com/docs/extensions/mv3/architecture-overview/)

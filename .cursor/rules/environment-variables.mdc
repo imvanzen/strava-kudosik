@@ -1,0 +1,58 @@
+---
+globs: apps/backend/**/*.ts
+alwaysApply: false
+---
+
+# Environment Variable Management Rules
+
+These rules reflect the current environment variable handling as implemented in the codebase.
+
+---
+
+## 1. Centralized Schema Validation
+
+- All environment variables are defined and validated in a single file:
+  - `apps/backend/src/config/env.ts` is the source of truth for validation.
+  - The `EnvVars` class uses `class-validator` decorators for each variable.
+  - All environment variables must also be declared in `env.d.ts` for type safety and IDE support.
+
+## 2. Type Safety
+
+- The object parameter in validation decorators is always typed (e.g., `@ValidateIf((o: EnvVars) => ...)`).
+- All environment variables must be declared in `env.d.ts` to ensure type safety and IDE autocompletion.
+
+## 3. Default Values
+
+- Sensible defaults are provided where appropriate:
+  - `PORT` defaults to `3000`.
+  - `NODE_ENV` defaults to `development`.
+
+## 4. Conditional Requirements
+
+- `@ValidateIf` is used for conditional validation:
+  - Example: `SENTRY_DSN` and `SENTRY_ENVIRONMENT` are required if `SENTRY_DISABLED` is `false`.
+
+## 5. Boolean Parsing
+
+- Boolean environment variables are parsed explicitly using `@Transform(({ value }) => value === "true")`.
+- In `env.d.ts`, document booleans as strings to match process.env typing.
+
+## 6. Fail Fast on Invalid Config
+
+- If validation fails, all errors are collected and thrown as a single error.
+- The process should exit with a non-zero code if validation fails at startup.
+- All variables in `env.d.ts` should be validated in `EnvVars` to avoid type mismatches.
+
+## 7. Environment Enum
+
+- Enums are used for environment types (e.g., `Environment.Development`, `Environment.Production`, `Environment.Stage`).
+- The allowed values for environment variables should be reflected in `env.d.ts` as string literal types or comments.
+
+## 8. Extensibility
+
+- When adding new environment variables:
+  - Add to the `EnvVars` class with validation.
+  - Add to `env.d.ts` for type safety and IDE support.
+  - Update documentation if needed.
+
+---
