@@ -7,6 +7,7 @@ describe('Webextension Popup', () => {
     await browser.url(popupUrl);
 
     await expect(browser).toHaveTitle('Popup');
+    await expect($('h2=Strava Kudosik')).toBeDisplayed();
     await canSwitchTheme();
   });
 });

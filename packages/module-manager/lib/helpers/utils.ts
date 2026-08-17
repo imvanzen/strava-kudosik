@@ -33,12 +33,16 @@ export const processModuleConfig = (
     return;
   }
 
-  const moduleConfigValues = MODULE_CONFIG[moduleName];
+  if (!(moduleName in MODULE_CONFIG)) {
+    return;
+  }
+
+  const moduleConfigValues = MODULE_CONFIG[moduleName as keyof typeof MODULE_CONFIG];
   const moduleConfigEntriesOfKeys = Object.entries(moduleConfigValues) as Entries<typeof moduleConfigValues>;
 
-  if (moduleName === 'content' || moduleName === 'content-ui') {
+  if (moduleName === 'content') {
     if (isRecovering) {
-      (moduleConfigValues as WritableModuleConfigValuesType<typeof moduleName>).content_scripts.map(script =>
+      (moduleConfigValues as WritableModuleConfigValuesType<'content'>).content_scripts.map(script =>
         manifestObject.content_scripts?.push(script),
       );
     } else {

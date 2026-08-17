@@ -2,13 +2,10 @@ import { config as baseConfig } from './wdio.conf.js';
 import { getChromeExtensionPath, getFirefoxExtensionPath } from '../utils/extension-path.js';
 import { IS_CI, IS_FIREFOX } from '@extension/env';
 import { readdir, readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 
-const extName = IS_FIREFOX ? '.xpi' : '.zip';
-const extensions = await readdir(join(import.meta.dirname, '../../../dist-zip'));
-const latestExtension = extensions.filter(file => extname(file) === extName).at(-1);
-const extPath = join(import.meta.dirname, `../../../dist-zip/${latestExtension}`);
-const bundledExtension = (await readFile(extPath)).toString('base64');
+const distPath = resolve(import.meta.dirname, '../../../dist');
+const distZipDir = join(import.meta.dirname, '../../../dist-zip');
 
 const chromeCapabilities = {
   browserName: 'chrome',
@@ -19,10 +16,12 @@ const chromeCapabilities = {
       '--disable-gpu',
       '--no-sandbox',
       '--disable-dev-shm-usage',
-      ...(IS_CI ? ['--headless'] : []),
+      `--load-extension=${distPath}`,
+      '--disable-features=DisableLoadExtensionCommandLineSwitch',
+      ...(IS_CI ? ['--headless=new'] : []),
     ],
     prefs: { 'extensions.ui.developer_mode': true },
-    extensions: [bundledExtension],
+    excludeSwitches: ['enable-automation', 'disable-extensions'],
   },
 };
 
@@ -34,6 +33,17 @@ const firefoxCapabilities = {
   },
 };
 
+const getBundledFirefoxExtension = async () => {
+  const extensions = await readdir(distZipDir);
+  const latestExtension = extensions.filter(file => extname(file) === '.xpi').at(-1);
+
+  if (!latestExtension) {
+    throw new Error('No .xpi found in dist-zip');
+  }
+
+  return (await readFile(join(distZipDir, latestExtension))).toString('base64');
+};
+
 export const config: WebdriverIO.Config = {
   ...baseConfig,
   capabilities: IS_FIREFOX ? [firefoxCapabilities] : [chromeCapabilities],
@@ -43,7 +53,7 @@ export const config: WebdriverIO.Config = {
   execArgv: IS_CI ? [] : ['--inspect'],
   before: async ({ browserName }: WebdriverIO.Capabilities, _specs, browser: WebdriverIO.Browser) => {
     if (browserName === 'firefox') {
-      await browser.installAddOn(bundledExtension, true);
+      await browser.installAddOn(await getBundledFirefoxExtension(), true);
 
       browser.addCommand('getExtensionPath', async () => getFirefoxExtensionPath(browser));
     } else if (browserName === 'chrome') {

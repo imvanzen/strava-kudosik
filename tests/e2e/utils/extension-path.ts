@@ -5,24 +5,38 @@
  */
 export const getChromeExtensionPath = async (browser: WebdriverIO.Browser) => {
   await browser.url('chrome://extensions/');
+
   /**
-   * https://webdriver.io/docs/extension-testing/web-extensions/#test-popup-modal-in-chrome
-   * ```ts
-   * const extensionItem = await $('extensions-item').getElement();
-   * ```
-   * The above code is not working. I guess it's because the shadow root is not accessible.
-   * So I used the following code to access the shadow root manually.
+   * Chrome's extensions page uses nested shadow roots. Query them in the page
+   * context so this keeps working when the host elements are not pierceable
+   * from WebdriverIO's shadow$ helper (Chrome 137+).
    *
    *  @url https://github.com/webdriverio/webdriverio/issues/13521
    *  @url https://github.com/Jonghakseo/chrome-extension-boilerplate-react-vite/issues/786
    */
-  const extensionItem = await (async () => {
-    const extensionsManager = await $('extensions-manager').getElement();
-    const itemList = await extensionsManager.shadow$('#container > #viewManager > extensions-item-list');
-    return itemList.shadow$('extensions-item');
-  })();
+  const extensionId = await browser.waitUntil(
+    async () =>
+      browser.execute(() => {
+        const manager = document.querySelector('extensions-manager');
+        if (!manager?.shadowRoot) {
+          return '';
+        }
 
-  const extensionId = await extensionItem.getAttribute('id');
+        const itemList =
+          manager.shadowRoot.querySelector('extensions-item-list') ??
+          manager.shadowRoot.querySelector('#container > #viewManager > extensions-item-list');
+        if (!itemList?.shadowRoot) {
+          return '';
+        }
+
+        const item = itemList.shadowRoot.querySelector('extensions-item');
+        return item?.getAttribute('id') ?? '';
+      }),
+    {
+      timeout: 15000,
+      timeoutMsg: 'Chrome extension was not loaded on chrome://extensions',
+    },
+  );
 
   if (!extensionId) {
     throw new Error('Extension ID not found');
