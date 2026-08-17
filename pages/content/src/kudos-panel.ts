@@ -1,4 +1,4 @@
-import { getKudosIconPathProps } from '@extension/shared';
+import { getKudosIconPathProps, KUDOS_ICON_VIEWBOX } from '@extension/shared';
 
 const PANEL_HOST_ID = 'strava-kudosik-panel';
 
@@ -17,6 +17,7 @@ const PANEL_CSS = `
   gap: 4px;
   min-width: 188px;
   padding: 12px 14px 14px;
+  overflow: visible;
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid rgba(252, 82, 0, 0.14);
   border-top: 3px solid #fc5200;
@@ -32,12 +33,18 @@ const PANEL_CSS = `
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 8px;
+  padding: 14px 12px 12px;
+  overflow: visible;
   border: 0;
   border-radius: 10px;
   background: transparent;
   cursor: pointer;
   transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.kudos-btn svg {
+  display: block;
+  overflow: visible;
 }
 
 .kudos-btn:hover {
@@ -123,9 +130,10 @@ const injectStyles = (shadowRoot: ShadowRoot, css: string): void => {
 
 const createKudosIcon = (filled: boolean): SVGSVGElement => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('viewBox', KUDOS_ICON_VIEWBOX);
   svg.setAttribute('width', '40');
   svg.setAttribute('height', '40');
+  svg.setAttribute('overflow', 'visible');
   svg.setAttribute('aria-hidden', 'true');
 
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
