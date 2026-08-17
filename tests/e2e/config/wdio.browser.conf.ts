@@ -10,7 +10,7 @@ const distZipDir = join(import.meta.dirname, '../../../dist-zip');
 const chromeCapabilities = {
   // Branded Chrome may block `--load-extension` in recent versions; Chromium keeps this working for extension tests.
   browserName: 'chromium',
-  browserVersion: 'stable',
+  browserVersion: 'latest',
   acceptInsecureCerts: true,
   'goog:chromeOptions': {
     args: [
