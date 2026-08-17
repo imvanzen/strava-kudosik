@@ -8,7 +8,9 @@ const distPath = resolve(import.meta.dirname, '../../../dist');
 const distZipDir = join(import.meta.dirname, '../../../dist-zip');
 
 const chromeCapabilities = {
-  browserName: 'chrome',
+  // Branded Chrome may block `--load-extension` in recent versions; Chromium keeps this working for extension tests.
+  browserName: 'chromium',
+  browserVersion: 'stable',
   acceptInsecureCerts: true,
   'goog:chromeOptions': {
     args: [
@@ -56,7 +58,7 @@ export const config: WebdriverIO.Config = {
       await browser.installAddOn(await getBundledFirefoxExtension(), true);
 
       browser.addCommand('getExtensionPath', async () => getFirefoxExtensionPath(browser));
-    } else if (browserName === 'chrome') {
+    } else if (browserName === 'chrome' || browserName === 'chromium') {
       browser.addCommand('getExtensionPath', async () => getChromeExtensionPath(browser));
     }
   },
