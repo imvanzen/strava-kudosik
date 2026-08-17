@@ -1,3 +1,6 @@
+import { mountKudosPanel } from '@src/kudos-panel';
+import type { KudosPanelApi } from '@src/kudos-panel';
+
 export const initStravaKudos = () => {
   console.log('[Strava Kudos] Content script loaded');
 
@@ -17,6 +20,7 @@ export const initStravaKudos = () => {
   let allButtons: HTMLButtonElement[] = [];
   let currentIndex = 0;
   let skipNew = false;
+  const panel: { api?: KudosPanelApi } = {};
 
   /**
    * Get kudos count from a feed entry
@@ -38,6 +42,9 @@ export const initStravaKudos = () => {
    * @param excludedText - The name of the current athlete to filter out their own posts
    */
   const startClicking = (excludedText: string) => {
+    if (intervalId !== null) {
+      return;
+    }
     console.log('[Strava Kudos] Starting kudos process, excluding:', excludedText);
     console.log('[Strava Kudos] Skip new (kudos < 2):', skipNew);
 
@@ -106,6 +113,8 @@ export const initStravaKudos = () => {
 
       currentIndex++;
     }, 2000);
+
+    panel.api?.setRunning(true);
   };
 
   /**
@@ -119,7 +128,27 @@ export const initStravaKudos = () => {
     }
     allButtons = [];
     currentIndex = 0;
+    panel.api?.setRunning(false);
   };
+
+  panel.api = mountKudosPanel({
+    isRunning: false,
+    skipNew,
+    onToggleKudos: () => {
+      if (intervalId !== null) {
+        console.log('[Strava Kudos] Stop button clicked');
+        stopClicking();
+        return;
+      }
+
+      console.log('[Strava Kudos] Start button clicked');
+      startClicking(athleteName);
+    },
+    onSkipNewChange: value => {
+      skipNew = value;
+      console.log('[Strava Kudos] Skip new option:', skipNew);
+    },
+  });
 
   /**
    * Listen for messages from popup/side panel
@@ -133,6 +162,7 @@ export const initStravaKudos = () => {
       sendResponse({ success: true });
     } else if (message.action === 'TOGGLE_SKIP_NEW') {
       skipNew = message.value ?? !skipNew;
+      panel.api?.setSkipNew(skipNew);
       sendResponse({ success: true, skipNew });
     } else if (message.action === 'GET_STATUS') {
       sendResponse({
@@ -145,61 +175,6 @@ export const initStravaKudos = () => {
     }
     return true; // Keep channel open for async response
   });
-
-  /*****************************************************
-   * Create Two DOM Buttons to Start/Stop the Process   *
-   *****************************************************/
-  const container = document.createElement('div');
-  container.style.position = 'fixed';
-  container.style.left = '20px';
-  container.style.bottom = '20px';
-  container.style.zIndex = '9999';
-  container.style.display = 'flex';
-  container.style.flexDirection = 'column';
-  container.style.gap = '8px';
-
-  // "Start Kudos" Button
-  const startBtn = document.createElement('button');
-  startBtn.textContent = 'Start Kudos';
-  startBtn.onclick = () => {
-    console.log('[Strava Kudos] Start button clicked');
-    startClicking(athleteName);
-  };
-
-  // "Stop Kudos" Button
-  const stopBtn = document.createElement('button');
-  stopBtn.textContent = 'Stop Kudos';
-  stopBtn.onclick = () => {
-    console.log('[Strava Kudos] Stop button clicked');
-    stopClicking();
-  };
-
-  // "Skip New" Checkbox
-  const skipNewLabel = document.createElement('label');
-  skipNewLabel.style.display = 'flex';
-  skipNewLabel.style.alignItems = 'center';
-  skipNewLabel.style.gap = '4px';
-  skipNewLabel.style.cursor = 'pointer';
-  skipNewLabel.style.fontSize = '12px';
-  skipNewLabel.style.color = '#333';
-
-  const skipNewCheckbox = document.createElement('input');
-  skipNewCheckbox.type = 'checkbox';
-  skipNewCheckbox.checked = skipNew;
-  skipNewCheckbox.onchange = e => {
-    skipNew = (e.target as HTMLInputElement).checked;
-    console.log('[Strava Kudos] Skip new option:', skipNew);
-  };
-
-  const skipNewText = document.createTextNode('Skip new (kudos < 2)');
-  skipNewLabel.appendChild(skipNewCheckbox);
-  skipNewLabel.appendChild(skipNewText);
-
-  // Add buttons into container, then into the document
-  container.appendChild(startBtn);
-  container.appendChild(stopBtn);
-  container.appendChild(skipNewLabel);
-  document.body.appendChild(container);
 
   console.log('[Strava Kudos] Control panel added to page');
 };

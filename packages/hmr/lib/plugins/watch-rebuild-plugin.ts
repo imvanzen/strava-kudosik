@@ -1,4 +1,5 @@
 import { BUILD_COMPLETE, LOCAL_RELOAD_SOCKET_URL } from '../consts.js';
+import { startReloadServer } from '../initializers/init-reload-server.js';
 import MessageInterpreter from '../interpreter/index.js';
 import { WebSocket } from 'ws';
 import { readFileSync } from 'node:fs';
@@ -18,44 +19,71 @@ export const watchRebuildPlugin = (config: PluginConfigType): PluginOption => {
   let ws: WebSocket | null = null;
 
   const id = _id ?? Math.random().toString(36);
-  let reconnectTries = 0;
+  let reconnectDelay = 1_000;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const scheduleReconnect = () => {
+    if (reconnectTimer !== null) {
+      return;
+    }
+
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      reconnectDelay = Math.min(10_000, reconnectDelay * 2);
+      initializeWebSocket();
+    }, reconnectDelay);
+  };
 
   const initializeWebSocket = () => {
     ws = new WebSocket(LOCAL_RELOAD_SOCKET_URL);
 
     ws.onopen = () => {
+      reconnectDelay = 1_000;
       console.log(`[HMR] Connected to dev-server at ${LOCAL_RELOAD_SOCKET_URL}`);
     };
 
     ws.onerror = () => {
-      console.error(`[HMR] Failed to connect server at ${LOCAL_RELOAD_SOCKET_URL}`);
-      console.warn('Retrying in 3 seconds...');
-      ws = null;
-
-      if (reconnectTries <= 2) {
-        setTimeout(() => {
-          reconnectTries++;
-          initializeWebSocket();
-        }, 3_000);
-      } else {
-        console.error(`[HMR] Cannot establish connection to server at ${LOCAL_RELOAD_SOCKET_URL}`);
+      console.warn(`[HMR] Failed to connect server at ${LOCAL_RELOAD_SOCKET_URL}. Retrying...`);
+      try {
+        ws?.close();
+      } catch {
+        ws = null;
+        scheduleReconnect();
       }
     };
+
+    ws.onclose = () => {
+      ws = null;
+      scheduleReconnect();
+    };
   };
+
+  void startReloadServer()
+    .then(() => {
+      if (!ws) {
+        initializeWebSocket();
+      }
+    })
+    .catch(error => {
+      console.error('[HMR] Failed to start reload server', error);
+    });
 
   return {
     name: 'watch-rebuild',
     closeBundle() {
       onStart?.();
-      if (!ws) {
-        initializeWebSocket();
+      if (ws?.readyState === WebSocket.OPEN) {
+        /**
+         * When the build is complete, send a message to the reload server.
+         * The reload server will send a message to the client to reload or refresh the extension.
+         */
+        ws.send(MessageInterpreter.send({ type: BUILD_COMPLETE, id }));
         return;
       }
-      /**
-       * When the build is complete, send a message to the reload server.
-       * The reload server will send a message to the client to reload or refresh the extension.
-       */
-      ws.send(MessageInterpreter.send({ type: BUILD_COMPLETE, id }));
+
+      if (!ws || ws.readyState === WebSocket.CLOSED) {
+        initializeWebSocket();
+      }
     },
     generateBundle(_options, bundle) {
       for (const module of Object.values(bundle)) {
