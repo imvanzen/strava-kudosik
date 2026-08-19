@@ -1,8 +1,8 @@
 import '@src/Popup.css';
 import { t } from '@extension/i18n';
-import { useStorage, withErrorBoundary, withSuspense } from '@extension/shared';
+import { useStorage, withErrorBoundary, withSuspense, sounds } from '@extension/shared';
 import { exampleThemeStorage } from '@extension/storage';
-import { cn, ErrorDisplay, LoadingSpinner, ToggleButton } from '@extension/ui';
+import { cn, ErrorDisplay, LoadingSpinner, KudosToggle, ToggleButton } from '@extension/ui';
 import { useState, useEffect, useCallback } from 'react';
 
 const Popup = () => {
@@ -10,7 +10,6 @@ const Popup = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [skipNew, setSkipNew] = useState(false);
 
-  // Send message to content script
   const sendMessageToContent = async (action: string, value?: boolean) => {
     const [tab] = await chrome.tabs.query({ currentWindow: true, active: true });
     if (!tab.id) return null;
@@ -24,7 +23,6 @@ const Popup = () => {
     }
   };
 
-  // Update status from content script
   const updateStatus = useCallback(async () => {
     const response = await sendMessageToContent('GET_STATUS');
     if (response?.success) {
@@ -33,63 +31,65 @@ const Popup = () => {
     }
   }, []);
 
-  // Update status on mount and periodically
   useEffect(() => {
     updateStatus();
     const interval = setInterval(updateStatus, 1000);
     return () => clearInterval(interval);
   }, [updateStatus]);
 
-  const handleStart = async () => {
+  const handleToggleKudos = async () => {
+    if (isRunning) {
+      sounds.kudosStop();
+      await sendMessageToContent('STOP_KUDOS');
+      setIsRunning(false);
+      return;
+    }
+
+    sounds.kudosStart();
     await sendMessageToContent('START_KUDOS');
     setIsRunning(true);
   };
 
-  const handleStop = async () => {
-    await sendMessageToContent('STOP_KUDOS');
-    setIsRunning(false);
-  };
-
   const handleSkipNewChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const newValue = e.target.checked;
+    sounds.toggleOn();
     await sendMessageToContent('TOGGLE_SKIP_NEW', newValue);
     setSkipNew(newValue);
   };
 
   return (
-    <div className={cn('App', isLight ? 'bg-slate-50' : 'bg-gray-800')}>
+    <div className={cn('App border-t-[3px] border-[#FC5200]', isLight ? 'bg-slate-50' : 'bg-gray-800')}>
       <header className={cn('App-header', isLight ? 'text-gray-900' : 'text-gray-100')}>
-        <img src={chrome.runtime.getURL('popup/kudos.svg')} className="App-logo" alt="logo" />
-        <h2 className={cn('mb-4 text-xl font-bold', isLight ? 'text-gray-900' : 'text-gray-100')}>Strava Kudosik</h2>
+        <h2 className={cn('mb-2 text-xl font-bold', isLight ? 'text-gray-900' : 'text-gray-100')}>Strava Kudosik</h2>
 
-        <div className="flex w-full flex-col gap-3">
-          <button
-            className={cn(
-              'rounded px-4 py-2 font-bold shadow transition-transform hover:scale-105',
-              isRunning
-                ? isLight
-                  ? 'bg-red-200 text-black'
-                  : 'bg-red-700 text-white'
-                : isLight
-                  ? 'bg-green-200 text-black'
-                  : 'bg-green-700 text-white',
-            )}
-            onClick={isRunning ? handleStop : handleStart}>
-            {isRunning ? 'Stop Kudos' : 'Start Kudos'}
-          </button>
+        <div className="flex w-full flex-col items-center gap-3">
+          <KudosToggle isActive={isRunning} onToggle={handleToggleKudos} size={56} />
 
-          <label
-            className={cn(
-              'flex cursor-pointer items-center gap-2 text-sm',
-              isLight ? 'text-gray-700' : 'text-gray-300',
-            )}>
-            <input type="checkbox" checked={skipNew} onChange={handleSkipNewChange} className="h-4 w-4" />
-            <span>Skip new (kudos &lt; 2)</span>
-          </label>
-
-          <div className="mt-2 border-t border-gray-400 pt-2">
-            <ToggleButton>{t('toggleTheme')}</ToggleButton>
+          <div
+            className={cn('flex w-full flex-col gap-2 border-t pt-3', isLight ? 'border-gray-200' : 'border-gray-600')}>
+            <p
+              className={cn(
+                'text-[10px] font-bold uppercase tracking-widest',
+                isLight ? 'text-gray-500' : 'text-gray-400',
+              )}>
+              Filters
+            </p>
+            <label
+              className={cn(
+                'flex cursor-pointer items-center gap-2 text-sm font-semibold',
+                isLight ? 'text-gray-700' : 'text-gray-300',
+              )}>
+              <input
+                type="checkbox"
+                checked={skipNew}
+                onChange={handleSkipNewChange}
+                className="h-4 w-4 accent-[#FC5200]"
+              />
+              <span>Skip new (kudos &lt; 2)</span>
+            </label>
           </div>
+
+          <ToggleButton className="mt-1">{t('toggleTheme')}</ToggleButton>
         </div>
       </header>
     </div>

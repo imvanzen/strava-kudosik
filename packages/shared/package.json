@@ -23,6 +23,7 @@
     "postinstall": "pnpm ready"
   },
   "dependencies": {
+    "cuelume": "^0.2.2",
     "react-error-boundary": "^6.0.0"
   },
   "devDependencies": {
